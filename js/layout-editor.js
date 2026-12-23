@@ -63,6 +63,7 @@ function enterEditMode() {
   document.getElementById('hud').style.display = 'block';
   document.getElementById('touchControls').style.display = 'block';
   document.getElementById('editModal').style.display = 'flex';
+  document.getElementById('playerCountTop').style.display = 'block';
   document.body.classList.add('editing');
   customEls.forEach(id => {
     const el = document.getElementById(id);

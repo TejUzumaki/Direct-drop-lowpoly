@@ -21,15 +21,15 @@ function updateGame(dt){
     const fw = new THREE.Vector3(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw));
     const rt = new THREE.Vector3(Math.cos(cameraYaw),0,-Math.sin(cameraYaw));
     const dir = new THREE.Vector3().addScaledVector(rt,ix).addScaledVector(fw,-iy); if(dir.length()>1) dir.normalize();
-    const dropSpd = 5 * cappedDt;
-    const res = checkCollisions(playerPos.x + dir.x*dropSpd, playerPos.z + dir.z*dropSpd);
+    const dropSpd = 26 * cappedDt;
+    const res = checkCollisions(playerPos.x + dir.x*dropSpd, playerPos.z + dir.z*dropSpd, PLAYER_RADIUS, playerPos.y-1.7);
     playerPos.x = res.x; playerPos.z = res.z;
 
     playerVelY -= GRAVITY * 0.4 * cappedDt;
-    playerVelY = Math.max(playerVelY, -15);
+    playerVelY = Math.max(playerVelY, -12);
     playerPos.y += playerVelY * cappedDt;
 
-    const gh = getGroundHeight(playerPos.x, playerPos.z);
+    const gh = standHeight(playerPos.x, playerPos.z, playerPos.y-1.7);
     if(playerPos.y <= gh + 1.7){
       playerPos.y = gh + 1.7; playerVelY = 0; isGrounded = true;
       gamePhase = 'playing';
@@ -53,12 +53,12 @@ function updateGame(dt){
 
   const spd = (isCrouching ? 4.5 : isSprinting ? 13 : 8.5) * cappedDt;
   if(isSprinting && !moving) { isSprinting = false; dom.sprintBtn.classList.remove('active'); }
-  const res = checkCollisions(playerPos.x + dir.x*spd, playerPos.z + dir.z*spd);
+  const res = checkCollisions(playerPos.x + dir.x*spd, playerPos.z + dir.z*spd, PLAYER_RADIUS, playerPos.y-(isCrouching?1.0:1.7));
   playerPos.x = res.x; playerPos.z = res.z;
 
   playerVelY -= GRAVITY * cappedDt;
   playerPos.y += playerVelY * cappedDt;
-  const gh = getGroundHeight(playerPos.x, playerPos.z);
+  const gh = standHeight(playerPos.x, playerPos.z, playerPos.y-(isCrouching?1.0:1.7));
   const targetH = gh + (isCrouching ? 1.0 : 1.7);
   if(playerPos.y <= targetH){ playerPos.y = targetH; playerVelY = 0; isGrounded = true; } else { isGrounded = false; }
   if(playerPos.y < gh + 0.3){ playerPos.y = gh + 0.3; playerVelY = Math.max(0, playerVelY); }
@@ -103,7 +103,7 @@ function updateGame(dt){
   const allEnemyMeshes = [];
   enemies.forEach(e => { if(!e.isDead) e.mesh.traverse(c => { if(c.isMesh) allEnemyMeshes.push(c); }); });
   const hoverHits = rc.intersectObjects(allEnemyMeshes, false);
-  crosshairOnEnemy = hoverHits.length > 0;
+  crosshairOnEnemy = hoverHits.length > 0 && visible(camera.position, hoverHits[0].point);
   dom.crosshair.style.setProperty('--ch-color', crosshairOnEnemy ? '#ff4444' : '#fff');
 
   if(isADS && !crosshairOnEnemy){
@@ -112,7 +112,7 @@ function updateGame(dt){
       if(e.isDead) return;
       const wp = e.mesh.position.clone(); wp.y += 1.6*e.etype.scale;
       const sp = wp.clone().project(camera);
-      if(sp.z>0 && sp.z<1){ const screenDist=Math.hypot(sp.x,sp.y); if(screenDist<closestDist){ closestDist=screenDist; closestWorld=wp; } }
+      if(sp.z>0 && sp.z<1){ const screenDist=Math.hypot(sp.x,sp.y); if(screenDist<closestDist && visible(camera.position, wp)){ closestDist=screenDist; closestWorld=wp; } }
     });
     if(closestWorld){
       const targetDir = new THREE.Vector3().subVectors(closestWorld, camera.position).normalize();
@@ -124,9 +124,10 @@ function updateGame(dt){
   }
 
   const wpn = WEAPONS[currentWeaponKey], stAmmo = ammoState[currentWeaponKey];
-  const wantsFire = isFiring && !isSprinting && (wpn.auto || fireTimer<=0);
+  if(!isFiring) triggerUsed = false;
+  const wantsFire = isFiring && !isSprinting && (wpn.auto || !triggerUsed);
   if(wantsFire && fireTimer<=0 && !isReloading && stAmmo.mag>0 && gameActive){
-    stAmmo.mag--; fireTimer=wpn.fireDelay;
+    stAmmo.mag--; fireTimer=wpn.fireDelay; triggerUsed=true;
     weaponGroup.position.z=-0.18;
     if(muzzleFlash){ muzzleFlash.material.opacity=1; setTimeout(()=>{ if(muzzleFlash) muzzleFlash.material.opacity=0; },60); }
     if(muzzleLight){ muzzleLight.intensity = 3; setTimeout(()=>{ if(muzzleLight) muzzleLight.intensity = 0; },60); }
@@ -139,12 +140,15 @@ function updateGame(dt){
       const shootRc = new THREE.Raycaster();
       const sx=(Math.random()-0.5)*wpn.spread*2, sy=(Math.random()-0.5)*wpn.spread*2;
       shootRc.setFromCamera(new THREE.Vector2(sx,sy), camera);
-      const hits2 = shootRc.intersectObjects(allEnemyMeshes, false);
+      let hits2 = shootRc.intersectObjects(allEnemyMeshes, false);
+      const ray = shootRc.ray, reach = hits2.length ? hits2[0].distance : 200;
+      const wall = rayDist(ray.origin, ray.direction, reach);
+      if(wall < reach) hits2 = [];
       
       const tracerStart = new THREE.Vector3();
       camera.getWorldPosition(tracerStart);
       tracerStart.add(new THREE.Vector3(0.2, -0.16, -0.32).applyQuaternion(camera.quaternion));
-      const tracerEnd = hits2.length > 0 ? hits2[0].point : shootRc.ray.origin.clone().add(shootRc.ray.direction.clone().multiplyScalar(200));
+      const tracerEnd = hits2.length > 0 ? hits2[0].point : shootRc.ray.origin.clone().add(shootRc.ray.direction.clone().multiplyScalar(wall));
       spawnTracer(tracerStart, tracerEnd);
 
       if(hits2.length>0){

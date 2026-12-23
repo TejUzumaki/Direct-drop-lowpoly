@@ -9,7 +9,7 @@ function loop(t){
   lastT = t;
   
   if(gameActive) {
-    updateGame(dt);
+    if(!paused) updateGame(dt);
   } else {
     // Menu Scene Render
     if(menuGroup) {
@@ -48,6 +48,7 @@ function clearScene(){
 
 function startGame(){
   initAudio();
+  setPaused(false);
   document.getElementById('startScreen').style.display='none';
   document.getElementById('deathScreen').style.display='none';
   document.getElementById('deathScreen').classList.remove('victory');
@@ -114,7 +115,8 @@ function dropFromLobby(){
   const cz = gameMode==='br' ? zoneCenter.z : WORLD_SIZE/2;
   playerPos.x = clampToWorld(cx + Math.cos(ang)*r);
   playerPos.z = clampToWorld(cz + Math.sin(ang)*r);
-  playerPos.y = 48;
+  playerPos.y = 90;
+  if(gameMode==='br'){ playerPos.x = zoneCenter.x; playerPos.z = zoneCenter.z; }
   playerVelY = 0;
 
   if(gameMode==='br') zonePhaseTimer = 40;
@@ -124,6 +126,7 @@ function dropFromLobby(){
 
 function endGame(victory){
   gameActive = false;
+  setPaused(false);
   gamePhase = 'menu';
   document.exitPointerLock?.();
   document.getElementById('hud').style.display='none';

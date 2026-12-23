@@ -38,7 +38,8 @@ function spawnEnemy(etypeKey){
     const dx = x - playerPos.x; const dz = z - playerPos.z;
     if(Math.sqrt(dx*dx + dz*dz) > 25){
       valid = true;
-      for(const c of colliders){ if(x>c.minX-1 && x<c.maxX+1 && z>c.minZ-1 && z>c.maxZ+1 && c.maxY>3){ valid=false; break; } }
+      const gh0 = getGroundHeight(x,z);
+      for(const c of colliders){ if(x>c.minX-1 && x<c.maxX+1 && z>c.minZ-1 && z<c.maxZ+1 && c.maxY>gh0+0.3){ valid=false; break; } }
     }
     tries++;
   }
@@ -86,7 +87,7 @@ function updateEnemyTarget(e){
   if(closestEnemy) { e.target = closestEnemy; return; }
   if(distToPlayer < 30) { e.target = 'player'; return; }
 
-  e.target = null;
+  e.target = (gameMode==='survival' || enemies.filter(o=>!o.isDead).length<=5) ? 'player' : null;
 }
 
 function fireEnemyProjectile(shooter, targetPos){

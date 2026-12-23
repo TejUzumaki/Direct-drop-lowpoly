@@ -166,12 +166,12 @@ function generateWorld(){
     if(Math.random()<0.5){
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), new THREE.MeshStandardMaterial({color:0x8b5a2b,flatShading:true}));
       crate.position.set(cx, gh+0.3, cz); scene.add(crate);
-      colliders.push({ minX:cx-0.4, maxX:cx+0.4, minZ:cz-0.4, maxZ:cz+0.4, maxY:gh+1 });
+      colliders.push({ minX:cx-0.4, maxX:cx+0.4, minZ:cz-0.4, maxZ:cz+0.4, maxY:gh+0.6 });
     } else {
       const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5,0), sharedMats.rockA);
       rock.position.set(cx, gh+0.2, cz); rock.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
       scene.add(rock);
-      colliders.push({ minX:cx-0.6, maxX:cx+0.6, minZ:cz-0.6, maxZ:cz+0.6, maxY:gh+1.2 });
+      colliders.push({ minX:cx-0.6, maxX:cx+0.6, minZ:cz-0.6, maxZ:cz+0.6, maxY:gh+0.7 });
     }
   }
 
