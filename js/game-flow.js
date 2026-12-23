@@ -43,6 +43,7 @@ function clearScene(){
   if(lobbyPlatform){ scene.remove(lobbyPlatform); lobbyPlatform = null; }
   if(menuGroup){ scene.remove(menuGroup); menuGroup = null; }
   waveEnemiesAlive=0;
+  if(zoneMesh){ scene.remove(zoneMesh); zoneMesh.geometry.dispose(); zoneMesh=null; }
   dom.lootMenu.style.display = 'none';
 }
 
@@ -59,7 +60,7 @@ function startGame(){
   health=MAX_HEALTH; armor=0; ammoState={}; kills=0; wave=0; score=0; damageDealt=0;
   isReloading=false; reloadTimer=0; isFiring=false; fireTimer=0; screenShake=0;
   isSprinting=false; dom.sprintBtn.classList.remove('active');
-  ownedWeapons = ['rifle']; currentWeaponKey='rifle'; initAmmoState(); switchWeapon('rifle');
+  ownedWeapons = ['pistol']; currentWeaponKey='pistol'; initAmmoState(); switchWeapon('pistol');
   weaponGroup.visible = true;
 
   cameraYaw=0; cameraPitch=0;

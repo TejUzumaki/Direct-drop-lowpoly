@@ -86,6 +86,8 @@ function initControls(){
 
   window.addEventListener('keydown', e=>{
     if(e.code==='KeyR') doReload();
+    if(e.code==='KeyE' && nearbyCrate) document.querySelector('.loot-item-btn')?.click();
+    if(e.code==='Space' && gameActive && gamePhase==='lobby') dropFromLobby();
     if(e.code==='Space'){ e.preventDefault(); doJump(); }
     if(e.code==='KeyC') isCrouching = !isCrouching;
     if(e.code==='KeyF') toggleADS();
@@ -99,7 +101,7 @@ function initControls(){
   window.addEventListener('keyup', e=>{
     if(e.code==='ShiftLeft') isSprinting=false;
   });
-  window.addEventListener('mousedown', e=>{ if(gameActive && gamePhase==='playing'){ if(e.button===0) isFiring=true; if(e.button===2) toggleADS(); document.body.requestPointerLock().catch(()=>{}); } });
+  window.addEventListener('mousedown', e=>{ if(!gameActive) return; if(!isMobile && !e.target.closest('button')) document.body.requestPointerLock()?.catch(()=>{}); if(gamePhase==='playing'){ if(e.button===0) isFiring=true; if(e.button===2) toggleADS(); } });
   window.addEventListener('mouseup', e=>{ if(e.button===0) isFiring=false; });
   window.addEventListener('contextmenu', e=>{ if(gameActive) e.preventDefault(); });
   window.addEventListener('mousemove', e=>{ if(document.pointerLockElement){ const sens = isADS ? 0.0012 : 0.002; cameraYaw -= e.movementX*sens; cameraPitch -= e.movementY*sens; cameraPitch=Math.max(-Math.PI/2.2, Math.min(Math.PI/2.2, cameraPitch)); } });

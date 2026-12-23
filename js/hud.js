@@ -11,6 +11,7 @@ function drawMinimap(){
     ctx.beginPath(); ctx.arc(zoneCenter.x*scale, zoneCenter.z*scale, Math.max(2,zoneRadius*scale), 0, Math.PI*2); ctx.stroke();
   }
 
+  if(gameMode==='br' && zoneNext){ ctx.setLineDash([3,3]); ctx.strokeStyle='#66ccff'; ctx.beginPath(); ctx.arc(zoneNext.x*scale, zoneNext.z*scale, zoneNext.r*scale, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]); }
   // Draw colliders as darker green
   ctx.fillStyle = '#3a4a2c';
   for(const col of colliders) if(col.maxY>5) ctx.fillRect(col.minX*scale, col.minZ*scale, Math.max((col.maxX-col.minX)*scale,1.5), Math.max((col.maxZ-col.minZ)*scale,1.5));
@@ -18,6 +19,7 @@ function drawMinimap(){
   // Draw enemies with distinct faction colors
   for(const e of enemies){
     if(e.isDead) continue;
+    if(e.mesh.position.distanceTo(playerPos)>40 && performance.now()-e.lastFireTime>2000) continue;
     ctx.fillStyle = e.faction===0 ? '#ff4444' : '#4488ff'; // Red vs Blue
     ctx.save();
     ctx.translate(e.mesh.position.x*scale, e.mesh.position.z*scale);
@@ -42,7 +44,7 @@ function drawMinimap(){
 }
 
 function updateCompass() {
-  let deg = (cameraYaw * 180 / Math.PI) % 360;
+  let deg = (-cameraYaw * 180 / Math.PI) % 360;
   if (deg < 0) deg += 360;
   let dir = 'N';
   if (deg >= 22.5 && deg < 67.5) dir = 'NE';

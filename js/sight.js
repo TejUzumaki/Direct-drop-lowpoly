@@ -1,17 +1,18 @@
 'use strict';
 // Distance to the first solid thing along a ray (unit direction d).
 function rayDist(o, d, max){
-  let best = max;
+  let best=max;
+  const x0=Math.min(o.x,o.x+d.x*max), x1=Math.max(o.x,o.x+d.x*max);
+  const z0=Math.min(o.z,o.z+d.z*max), z1=Math.max(o.z,o.z+d.z*max);
+  const ix=1/(d.x||1e-9), iy=1/(d.y||1e-9), iz=1/(d.z||1e-9);
   for(const c of colliders){
-    let near = 0, far = best;
-    for(const [p,v,lo,hi] of [[o.x,d.x,c.minX,c.maxX],[o.y,d.y,-10,c.maxY],[o.z,d.z,c.minZ,c.maxZ]]){
-      if(Math.abs(v) < 1e-8){ if(p<lo || p>hi){ near = Infinity; break; } continue; }
-      const a=(lo-p)/v, b=(hi-p)/v;
-      near = Math.max(near, Math.min(a,b)); far = Math.min(far, Math.max(a,b));
-    }
-    if(near <= far && near < best) best = near;
+    if(c.maxX<x0||c.minX>x1||c.maxZ<z0||c.minZ>z1) continue;
+    let a=(c.minX-o.x)*ix, b=(c.maxX-o.x)*ix, near=Math.max(0,Math.min(a,b)), far=Math.max(a,b);
+    a=(-10-o.y)*iy; b=(c.maxY-o.y)*iy; near=Math.max(near,Math.min(a,b)); far=Math.min(far,Math.max(a,b));
+    a=(c.minZ-o.z)*iz; b=(c.maxZ-o.z)*iz; near=Math.max(near,Math.min(a,b)); far=Math.min(far,Math.max(a,b));
+    if(near<=far && near<best) best=near;
   }
-  for(let t=1; t<best; t+=1) if(o.y+d.y*t < getGroundHeight(o.x+d.x*t, o.z+d.z*t)) return t;
+  for(let t=1;t<best;t+=1) if(o.y+d.y*t<getGroundHeight(o.x+d.x*t,o.z+d.z*t)) return t;
   return best;
 }
 function visible(a, b){

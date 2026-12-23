@@ -98,10 +98,11 @@ function updateEnemies(dt){
         if(e.limbs.lLeg) e.limbs.lLeg.rotation.x *= 0.9;
         if(e.limbs.rLeg) e.limbs.rLeg.rotation.x *= 0.9;
       }
-      if(sees && dist < 50){
+      e.seen = sees ? (e.seen||0)+dt : 0;
+      if(sees && dist < 50 && e.seen > BOT.reaction){
         e.fireTimer -= dt;
         if(e.fireTimer<=0){
-          e.fireTimer = e.etype.fireRate*(0.7+Math.random()*0.6);
+          e.fireTimer = e.etype.fireRate*BOT.fireGap*(0.7+Math.random()*0.6);
           fireEnemyProjectile(e, new THREE.Vector3(aim.x, aim.y, aim.z));
           if(e.limbs.rArm) e.limbs.rArm.rotation.x = -Math.PI/1.8;
           setTimeout(()=>{ if(e.limbs && e.limbs.rArm) e.limbs.rArm.rotation.x = -Math.PI/2.5; }, 120);
@@ -182,8 +183,8 @@ function checkWinLoss(){
   } else {
     if(enemies.every(e=>e.isDead)){
       wave++;
-      const count = Math.min(3+wave*2, 16);
-      for(let i=0;i<count;i++) spawnEnemy();
+      const count = Math.min(3+wave*2, 30);
+      for(let i=0;i<count;i++){ const n=spawnEnemy(); n.health=n.maxHp=n.maxHp*(1+Math.max(0,wave-6)*0.1); }
       waveEnemiesAlive = count;
       document.getElementById('waveNum').textContent = wave;
       announceWave('WAVE ' + wave, '#ffffff');

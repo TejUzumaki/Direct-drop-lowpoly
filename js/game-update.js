@@ -56,6 +56,7 @@ function updateGame(dt){
   const res = checkCollisions(playerPos.x + dir.x*spd, playerPos.z + dir.z*spd, PLAYER_RADIUS, playerPos.y-(isCrouching?1.0:1.7));
   playerPos.x = res.x; playerPos.z = res.z;
 
+  playerVel.set(dir.x*spd/(cappedDt||1),0,dir.z*spd/(cappedDt||1));
   playerVelY -= GRAVITY * cappedDt;
   playerPos.y += playerVelY * cappedDt;
   const gh = standHeight(playerPos.x, playerPos.z, playerPos.y-(isCrouching?1.0:1.7));
@@ -106,11 +107,11 @@ function updateGame(dt){
   crosshairOnEnemy = hoverHits.length > 0 && visible(camera.position, hoverHits[0].point);
   dom.crosshair.style.setProperty('--ch-color', crosshairOnEnemy ? '#ff4444' : '#fff');
 
-  if(isADS && !crosshairOnEnemy){
-    let closestDist=0.12, closestWorld=null;
+  if(isMobile && isADS && !crosshairOnEnemy){
+    let closestDist=0.08, closestWorld=null;
     enemies.forEach(e=>{
       if(e.isDead) return;
-      const wp = e.mesh.position.clone(); wp.y += 1.6*e.etype.scale;
+      const wp = e.mesh.position.clone(); wp.y += 1.0*e.etype.scale;
       const sp = wp.clone().project(camera);
       if(sp.z>0 && sp.z<1){ const screenDist=Math.hypot(sp.x,sp.y); if(screenDist<closestDist && visible(camera.position, wp)){ closestDist=screenDist; closestWorld=wp; } }
     });
@@ -118,8 +119,8 @@ function updateGame(dt){
       const targetDir = new THREE.Vector3().subVectors(closestWorld, camera.position).normalize();
       const targetYaw = Math.atan2(-targetDir.x, -targetDir.z);
       const targetPitch = Math.asin(THREE.MathUtils.clamp(targetDir.y,-1,1));
-      cameraYaw = THREE.MathUtils.lerp(cameraYaw, targetYaw, 0.1);
-      cameraPitch = THREE.MathUtils.lerp(cameraPitch, targetPitch, 0.1);
+      cameraYaw += Math.atan2(Math.sin(targetYaw-cameraYaw), Math.cos(targetYaw-cameraYaw))*0.035;
+      cameraPitch = THREE.MathUtils.lerp(cameraPitch, targetPitch, 0.035);
     }
   }
 
@@ -133,12 +134,16 @@ function updateGame(dt){
     if(muzzleLight){ muzzleLight.intensity = 3; setTimeout(()=>{ if(muzzleLight) muzzleLight.intensity = 0; },60); }
     sfxGunshot(currentWeaponKey);
     screenShake = Math.min(screenShake + (wpn.pellets?1.0:0.6), 3.5);
+    cameraPitch = Math.min(1.42, cameraPitch + wpn.kick*(isADS?0.6:1));
+    cameraYaw += (Math.random()-0.5)*wpn.kick*0.5;
+    bloom = Math.min(2.8, bloom+0.25);
 
     const pelletCount = wpn.pellets || 1;
     let anyHit=false, anyHeadshot=false;
     for(let p=0;p<pelletCount;p++){
       const shootRc = new THREE.Raycaster();
-      const sx=(Math.random()-0.5)*wpn.spread*2, sy=(Math.random()-0.5)*wpn.spread*2;
+      const acc=wpn.spread*2*bloom*(moving?1.5:1)*(isADS?0.5:1)*(isGrounded?1:2);
+      const sx=(Math.random()-0.5)*acc, sy=(Math.random()-0.5)*acc;
       shootRc.setFromCamera(new THREE.Vector2(sx,sy), camera);
       let hits2 = shootRc.intersectObjects(allEnemyMeshes, false);
       const ray = shootRc.ray, reach = hits2.length ? hits2[0].distance : 200;
@@ -178,6 +183,8 @@ function updateGame(dt){
   }
   weaponGroup.position.z = THREE.MathUtils.lerp(weaponGroup.position.z, -0.32, 0.12);
   fireTimer -= cappedDt;
+  bloom = Math.max(1, bloom - cappedDt*3);
+  if(stAmmo.mag===0 && stAmmo.reserve>0 && !isReloading) doReload();
 
   if(isReloading){
     reloadTimer -= cappedDt;
@@ -210,7 +217,7 @@ function updateGame(dt){
   document.getElementById('killCount').textContent = kills;
   document.getElementById('scoreDisplay').textContent = score;
   dom.dmgDisplay.textContent = damageDealt;
-  dom.crosshair.style.setProperty('--spread', (isFiring?14:isSprinting?18:5)+'px');
+  dom.crosshair.style.setProperty('--spread', (bloom*6+(moving?5:0))+'px');
   if(gameMode==='br') dom.playerCountVal.textContent = enemies.filter(e=>!e.isDead).length + 1;
 
   drawMinimap();

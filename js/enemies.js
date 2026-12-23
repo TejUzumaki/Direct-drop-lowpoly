@@ -21,7 +21,8 @@ function spawnEnemy(etypeKey){
   let etype = etypeKey ? ENEMY_TYPES[etypeKey] : null;
   if(!etype){
     const roll = Math.random();
-    etype = (wave>=5 && roll<0.25) ? ENEMY_TYPES.HEAVY : (wave>=3 && roll<0.55) ? ENEMY_TYPES.SOLDIER : ENEMY_TYPES.SCOUT;
+    const lv = gameMode==='br' ? 5 : wave;
+    etype = (lv>=5 && roll<0.2) ? ENEMY_TYPES.HEAVY : (lv>=3 && roll<0.65) ? ENEMY_TYPES.SOLDIER : ENEMY_TYPES.SCOUT;
   }
   const faction = Math.floor(Math.random()*2);
   const enemy = createEnemyModel(etype, faction);
@@ -94,13 +95,14 @@ function fireEnemyProjectile(shooter, targetPos){
   const w = WEAPONS[shooter.weaponKey] || WEAPONS.rifle;
   const epos = shooter.mesh.position;
   const start = epos.clone().add(new THREE.Vector3(0, 1.1*shooter.etype.scale, 0));
-  const dir = new THREE.Vector3().subVectors(targetPos, start).normalize();
-  const inaccuracy = 0.06;
+  const lead = shooter.target==='player' ? targetPos.distanceTo(start)/w.bulletSpeed*0.25 : 0;
+  const dir = new THREE.Vector3().subVectors(targetPos.clone().addScaledVector(playerVel, lead), start).normalize();
+  const inaccuracy = BOT.inaccuracy;
   dir.x += (Math.random()-0.5)*inaccuracy; dir.y += (Math.random()-0.5)*inaccuracy; dir.z += (Math.random()-0.5)*inaccuracy;
   dir.normalize();
-  const bullet = new THREE.Mesh(new THREE.SphereGeometry(0.14,6,6), new THREE.MeshBasicMaterial({ color:0xff5500 }));
+  const bullet = new THREE.Mesh(bulletGeo, bulletMat);
   bullet.position.copy(start); bullet.scale.set(1,1,2.2); scene.add(bullet);
-  enemyProjectiles.push({ mesh: bullet, velocity: dir.multiplyScalar(w.bulletSpeed), life: 2.5, shooter, dmg: Math.floor(w.dmgBody*0.5) });
+  enemyProjectiles.push({ mesh: bullet, velocity: dir.multiplyScalar(w.bulletSpeed), life: 2.5, shooter, dmg: Math.floor(Math.min(w.dmgBody,40)*0.6) });
   
   const distToPlayer = epos.distanceTo(playerPos);
   if(distToPlayer < 50) sfxEnemyFire(distToPlayer);

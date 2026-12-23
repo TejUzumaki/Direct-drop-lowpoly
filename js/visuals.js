@@ -25,6 +25,25 @@ function noise(x,y,z=0){
 }
 const fbm=(x,y,z=0)=>noise(x,y,z)*.55+noise(x*2.1,y*2.1,z*2.1)*.3+noise(x*4.3,y*4.3,z*4.3)*.15;
 
+/* trails, bare patches and meadows on a 1m grid */
+const dirtMask=new Float32Array((S+1)*(S+1)), grassMask=new Uint8Array((S+1)*(S+1));
+const cell=(x,z)=>Math.round(clampToWorld(z))*(S+1)+Math.round(clampToWorld(x));
+function buildMasks(){
+  const trails=[...HOUSES,[LAKE.x,LAKE.z]];
+  for(let z=0;z<=S;z++) for(let x=0;x<=S;x++){
+    const wx=x+(fbm(x*.05,z*.05)-.5)*22, wz=z+(fbm(x*.05+40,z*.05)-.5)*22;
+    let d=1e9;
+    for(const [bx,bz] of trails){
+      const ax=S/2, az=S/2, ux=bx-ax, uz=bz-az;
+      const t=Math.max(0,Math.min(1,((wx-ax)*ux+(wz-az)*uz)/(ux*ux+uz*uz)));
+      d=Math.min(d,Math.hypot(wx-ax-ux*t,wz-az-uz*t));
+    }
+    const i=z*(S+1)+x;
+    dirtMask[i]=Math.max(1-sm(d,1.6,3.8), sm(fbm(x*.045+7,z*.045+3),.6,.67));
+    grassMask[i]=dirtMask[i]<.2 && fbm(x*.025+20,z*.025+9)>.52 ? 1 : 0;
+  }
+}
+
 /* terrain: smooth, flat under houses, lake basin */
 getGroundHeight=function(x,z){
   const lx=x-S/2, lz=z-S/2;
@@ -81,7 +100,7 @@ function carpet(geo,mat,size,items){
     lx=cam.position.x; lz=cam.position.z;
     items.forEach((o,i)=>{
       const x=o.p.x+Math.round((lx-o.p.x)/size)*size, z=o.p.z+Math.round((lz-o.p.z)/size)*size;
-      const y=getGroundHeight(x,z), off=x<1||x>S-1||z<1||z>S-1||y<-1;
+      const y=getGroundHeight(x,z), off=x<1||x>S-1||z<1||z>S-1||y<-1||!grassMask[cell(x,z)];
       m.setMatrixAt(i,M.compose(V(x,y+o.p.y,z),o.q,off?zero:o.s));
     });
     m.instanceMatrix.needsUpdate=true;
@@ -120,18 +139,38 @@ function crag(sd,det){
 }
 
 function addSky(){
-  const clouds=canvasTex(256,(u,v)=>{const k=fbm(u*6,v*6)*255;return [k,k,k,255];},false);
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(450,24,12),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{n:{value:clouds},t:{value:0}},
+  const data=new Uint8Array(64*64*4).map(()=>Math.random()*255), src=data.slice();
+  for(let y=0;y<64;y++) for(let x=0;x<64;x++) data[(y*64+x)*4+1]=src[(((y-17)&63)*64+((x-37)&63))*4];
+  const nt=new THREE.DataTexture(data,64,64);
+  nt.wrapS=nt.wrapT=THREE.RepeatWrapping; nt.magFilter=nt.minFilter=THREE.LinearFilter; nt.needsUpdate=true;
+  const cube=new THREE.WebGLCubeRenderTarget(768,{type:THREE.HalfFloatType}), bake=new THREE.Scene();
+  bake.add(new THREE.Mesh(new THREE.SphereGeometry(100,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,
+    uniforms:{a:{value:C(0x3f7fc4)},b:{value:C(0xd8e2d0)},n:{value:nt},s:{value:V(-22,28,14).normalize()}},
     vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`uniform sampler2D n;uniform float t;varying vec3 p;
-    void main(){vec3 v=normalize(p);
-    vec3 c=mix(vec3(.72,.77,.68),vec3(.13,.32,.56),smoothstep(0.,.55,v.y));
-    vec2 q=v.xz/(abs(v.y)+.15)*.22+vec2(t*.002,0.);
-    float m=smoothstep(.5,.75,texture2D(n,q).r*.75+texture2D(n,q*3.).r*.25);
-    c=mix(c,vec3(.95,.92,.86),m*smoothstep(.02,.2,v.y));
-    gl_FragColor=vec4(c,1.);
-    #include <colorspace_fragment>
+    fragmentShader:`uniform vec3 a,b,s;uniform sampler2D n;varying vec3 p;
+    float N(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);vec2 q=i.xy+vec2(37.,17.)*i.z+f.xy;
+      vec4 c=texture2D(n,(q+.5)/64.);return mix(c.g,c.r,f.z);}
+    float D(vec3 q){float h=(q.y-1.)/1.1;if(h<0.||h>1.)return 0.;
+      float v=N(q*1.3)*.5+N(q*2.9)*.25+N(q*6.1)*.15+N(q*13.)*.1;
+      return clamp((v-.49-h*h*.16)*5.,0.,1.)*smoothstep(0.,.12,h);}
+    void main(){vec3 v=normalize(p);vec3 c=mix(b,a,smoothstep(0.,.6,v.y));
+      c+=vec3(1.,.8,.5)*pow(max(dot(v,s),0.),500.);
+      if(v.y>0.){vec3 r=vec3(v.x,v.y+.12,v.z)/(v.y+.12);float al=0.,dt=1.1/48.;vec3 col=vec3(0.);
+        for(int i=0;i<48;i++){vec3 q=r*(1.+dt*float(i));float m=D(q);
+          if(m>0.){float sh=D(q+s*.12)+D(q+s*.3);float h=(q.y-1.)/1.1;
+            vec3 k=mix(vec3(.36,.43,.56),vec3(1.25,1.12,.95),clamp(exp(-sh*1.6)*.8+h*.35,0.,1.));
+            float w=m*.3*(1.-al);col+=k*w;al+=w;if(al>.97)break;}}
+        c=mix(c,col/max(al,.001),al*smoothstep(0.,.16,v.y));}
+      gl_FragColor=vec4(c,1.);}`})));
+  new THREE.CubeCamera(1,500,cube).update(renderer,bake);
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{m:{value:cube.texture},t:{value:0}},
+    vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform samplerCube m;uniform float t;varying vec3 p;
+    void main(){float c=cos(t*.004),s=sin(t*.004);
+      gl_FragColor=textureCube(m,vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`}));
   sky.onBeforeRender=(r,s,cam)=>{sky.position.copy(cam.position);sky.updateMatrixWorld();sky.material.uniforms.t.value=performance.now()/1000;};
   sky.frustumCulled=false; sky.renderOrder=-1; scene.add(sky);
@@ -165,11 +204,12 @@ generateWorld=function(){
   const ao=[], card=new THREE.PlaneGeometry(1,1);
   const tint=()=>C(0xffffff).multiplyScalar(.75+rnd()*.35);
 
+  buildMasks();
   /* ground */
-  const geo=new THREE.PlaneGeometry(S,S,160,160).rotateX(-Math.PI/2), p=geo.attributes.position, col=[];
+  const geo=new THREE.PlaneGeometry(S,S,220,220).rotateX(-Math.PI/2), p=geo.attributes.position, col=[];
   for(let i=0;i<p.count;i++){
     const x=p.getX(i)+S/2, z=p.getZ(i)+S/2; p.setY(i,getGroundHeight(x,z));
-    const c=C(0x4a5c2a).offsetHSL((hash(Math.floor(x/10),Math.floor(z/10),1)-.5)*.04,0,0);
+    const c=C(grassMask[cell(x,z)]?0x42561f:0x5b6b34).offsetHSL(0,0,(noise(x*.3,z*.3)-.5)*.05).lerp(C(0x7d5f3c),dirtMask[cell(x,z)]);
     col.push(c.r,c.g,c.b);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); geo.computeVertexNormals();
@@ -210,27 +250,28 @@ generateWorld=function(){
 
   /* the demo's fractal trees: 4 shapes, instanced */
   const limb=new THREE.CylinderGeometry(.65,1,1,7).translate(0,.5,0);
-  function treeShape(){
+  function treeShape(k){
+    const cs=1+.8*k;
     const br=[], lv=[];
     (function fork(pt,dir,len,r,d){
       br.push(limb.clone().applyMatrix4(M.compose(pt,new THREE.Quaternion().setFromUnitVectors(UP,dir),V(r,len,r))));
       const end=pt.clone().addScaledVector(dir,len);
       if(d===3){
         for(let i=0;i<14;i++){
-          const s=1+rnd(), o=I(end.x+(rnd()-.5)*2,end.y+(rnd()-.3)*1.4,end.z+(rnd()-.5)*2,s,s,s,(rnd()-.5)*2.4,rnd()*6,rnd()*6);
+          const s=(1+rnd())*cs*.75, o=I(end.x+(rnd()-.5)*1.4*cs,end.y+(rnd()-.3)*cs,end.z+(rnd()-.5)*1.4*cs,s,s,s,(rnd()-.5)*2.4,rnd()*6,rnd()*6);
           const g=card.clone().applyMatrix4(M.compose(o.p,o.q,o.s)), t=.75+rnd()*.35;
           g.setAttribute('color',new THREE.Float32BufferAttribute(new Array(12).fill(t),3)); lv.push(g);
         }
         return;
       }
       for(let i=0;i<3;i++){const a=i*2.1+rnd()*1.5;
-        fork(end,dir.clone().add(V(Math.cos(a),rnd()*.5-.1,Math.sin(a)).multiplyScalar(.75)).normalize(),len*.72,r*.6,d+1);}
-    })(V(0,-.2,0),V(rnd()*.2-.1,1,rnd()*.2-.1).normalize(),3+rnd()*2.5,.28+rnd()*.15,0);
+        fork(end,dir.clone().add(V(Math.cos(a),rnd()*.5-.1,Math.sin(a)).multiplyScalar(.75)).normalize(),len*.72,r*.62,d+1);}
+    })(V(0,-.2,0),V(rnd()*.2-.1,1,rnd()*.2-.1).normalize(),(3+rnd()*1.5)*(.75+.35*k),.8*k,0);
     return [ADDONS.mergeGeometries(br),ADDONS.mergeGeometries(lv)];
   }
-  const shapes=[0,1,2,3].map(treeShape), spots=[[],[],[],[]];
+  const sizes=[.4,.55,.75,1,1.25,1.5], shapes=sizes.map(treeShape), spots=sizes.map(()=>[]);
   for(let i=0;i<180;i++){const [x,z]=free(28), y=getGroundHeight(x,z);
-    spots[i%4].push(I(x,y,z,1,1,1,0,rnd()*6,0)); solid(x-.4,x+.4,z-.4,z+.4,y+4); ao.push(I(x,y+.05,z,4,1,4));}
+    spots[i%6].push(I(x,y,z,1,1,1,0,rnd()*6,0)); const k=sizes[i%6], t=.8*k+.05; solid(x-t,x+t,z-t,z+t,y+5); ao.push(I(x,y+.05,z,2+4*k,1,2+4*k));}
   shapes.forEach(([b,l],k)=>{chunked(b,barkM,spots[k]); chunked(l,treeLeafM,spots[k]);});
 
   /* the demo's cabin, copied to every house site */

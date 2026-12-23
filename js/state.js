@@ -44,3 +44,7 @@ const dom = {
   fullscreenBtn: document.getElementById('fullscreenBtn')
 };
 
+
+let bloom=1, zoneNext=null;
+const playerVel=new THREE.Vector3();
+const bulletGeo=new THREE.SphereGeometry(0.14,6,6), bulletMat=new THREE.MeshBasicMaterial({color:0xff5500});

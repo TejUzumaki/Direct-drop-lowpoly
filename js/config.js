@@ -25,3 +25,11 @@ const BOT_NAMES = ['RAVEN','GHOST','VIPER','TANGO','WOLF','ECHO','FOXTROT','SHAD
 
 let gameMode = 'br';
 
+
+for(const [k,v] of Object.entries({pistol:.012,smg:.008,rifle:.014,shotgun:.05,sniper:.07})) WEAPONS[k].kick=v;
+Object.assign(WEAPONS.rifle,{dmgBody:22,dmgHead:48});
+Object.assign(WEAPONS.smg,{dmgBody:18,fireDelay:.08});
+Object.assign(WEAPONS.sniper,{dmgBody:90,dmgHead:150});
+
+// Raise reaction, inaccuracy or fireGap to make bots easier
+const BOT={reaction:1.0, inaccuracy:0.12, fireGap:1.4};
